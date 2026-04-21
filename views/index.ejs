@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>員工管理系統</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      color: #333;
+    }
+    header {
+      background: #2c3e50;
+      color: white;
+      padding: 20px 40px;
+      font-size: 22px;
+      font-weight: bold;
+      letter-spacing: 1px;
+    }
+    .container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+
+    /* 表單區塊 */
+    .form-card {
+      background: white;
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 30px;
+    }
+    .form-card h2 { margin-bottom: 16px; color: #2c3e50; font-size: 18px; }
+    .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .form-row input {
+      flex: 1;
+      min-width: 160px;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .form-row input:focus { outline: none; border-color: #3498db; }
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-add    { background: #27ae60; color: white; }
+    .btn-edit   { background: #f39c12; color: white; }
+    .btn-delete { background: #e74c3c; color: white; }
+    .btn-cancel { background: #95a5a6; color: white; }
+
+    /* 表格 */
+    .table-card {
+      background: white;
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .table-card h2 { margin-bottom: 16px; color: #2c3e50; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+    th { background: #f8f9fa; font-weight: 600; color: #555; }
+    tr:hover { background: #fafbfc; }
+    .actions { display: flex; gap: 8px; }
+
+    /* 訊息提示 */
+    #message {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-weight: bold;
+    }
+    .msg-success { background: #d4edda; color: #155724; }
+    .msg-error   { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+
+<header>👥 員工管理系統</header>
+
+<div class="container">
+
+  <!-- 訊息提示 -->
+  <div id="message"></div>
+
+  <!-- 新增 / 編輯表單 -->
+  <div class="form-card">
+    <h2 id="form-title">➕ 新增員工</h2>
+    <input type="hidden" id="edit-id">
+    <div class="form-row">
+      <input type="text"  id="name"     placeholder="姓名">
+      <input type="text"  id="position" placeholder="職位">
+      <input type="email" id="mail"     placeholder="Email">
+      <button class="btn btn-add" onclick="submitForm()">新增</button>
+      <button class="btn btn-cancel" id="btn-cancel" style="display:none" onclick="cancelEdit()">取消</button>
+    </div>
+  </div>
+
+  <!-- 員工列表 -->
+  <div class="table-card">
+    <h2>📋 員工列表</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>姓名</th><th>職位</th><th>Email</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="employee-list">
+        <% employees.forEach(emp => { %>
+        <tr id="row-<%= emp.id %>">
+          <td><%= emp.id %></td>
+          <td><%= emp.name %></td>
+          <td><%= emp.position %></td>
+          <td><%= emp.mail %></td>
+          <td class="actions">
+            <button class="btn btn-edit"
+              onclick="startEdit(<%= emp.id %>, '<%= emp.name %>', '<%= emp.position %>', '<%= emp.mail %>')">
+              編輯
+            </button>
+            <button class="btn btn-delete" onclick="deleteEmployee(<%= emp.id %>)">刪除</button>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let isEditing = false;
+
+  // 顯示訊息
+  function showMessage(text, type) {
+    const el = document.getElementById('message');
+    el.textContent = text;
+    el.className = type === 'success' ? 'msg-success' : 'msg-error';
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 3000);
+  }
+
+  // 新增 or 修改 員工
+  async function submitForm() {
+    const name     = document.getElementById('name').value.trim();
+    const position = document.getElementById('position').value.trim();
+    const mail     = document.getElementById('mail').value.trim();
+    const editId   = document.getElementById('edit-id').value;
+
+    if (!name || !position || !mail) {
+      return showMessage('請填寫所有欄位', 'error');
+    }
+
+    const body = JSON.stringify({ name, position, mail });
+    const isEdit = isEditing && editId;
+    const url    = isEdit ? `/employees/${editId}` : '/employees';
+    const method = isEdit ? 'PUT' : 'POST';
+
+    const res  = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body });
+    const data = await res.json();
+
+    if (res.ok) {
+      showMessage(data.message, 'success');
+      cancelEdit();
+      location.reload(); // 重新載入列表
+    } else {
+      showMessage(data.error, 'error');
+    }
+  }
+
+  // 進入編輯模式
+  function startEdit(id, name, position, mail) {
+    isEditing = true;
+    document.getElementById('edit-id').value   = id;
+    document.getElementById('name').value      = name;
+    document.getElementById('position').value  = position;
+    document.getElementById('mail').value      = mail;
+    document.getElementById('form-title').textContent = '✏️ 編輯員工';
+    document.querySelector('.btn-add').textContent    = '儲存';
+    document.getElementById('btn-cancel').style.display = 'inline-block';
+  }
+
+  // 取消編輯
+  function cancelEdit() {
+    isEditing = false;
+    document.getElementById('edit-id').value   = '';
+    document.getElementById('name').value      = '';
+    document.getElementById('position').value  = '';
+    document.getElementById('mail').value      = '';
+    document.getElementById('form-title').textContent = '➕ 新增員工';
+    document.querySelector('.btn-add').textContent    = '新增';
+    document.getElementById('btn-cancel').style.display = 'none';
+  }
+
+  // 刪除員工
+  async function deleteEmployee(id) {
+    if (!confirm('確定要刪除這位員工嗎？')) return;
+    const res  = await fetch(`/employees/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+      showMessage(data.message, 'success');
+      document.getElementById(`row-${id}`).remove();
+    } else {
+      showMessage(data.error, 'error');
+    }
+  }
+</script>
+
+</body>
+</html>
